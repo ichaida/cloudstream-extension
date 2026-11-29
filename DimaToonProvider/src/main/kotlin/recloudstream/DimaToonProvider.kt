@@ -231,7 +231,9 @@ class DimaToonProvider : MainAPI() {
         val hasAnyNumber = parsed.any { it.second != null }
 
         val episodeList = parsed.mapIndexed { index, (ep, number) ->
-            newEpisode(ep.id.toString()) {
+            // Data must be an absolute url: cs3 runs newEpisode data through
+            // fixUrl, which would prefix a bare id with mainUrl
+            newEpisode("$apiUrl/cartoon-episode/${ep.id}") {
                 name = ep.title?.rendered?.cleanName()
                 episode = number ?: if (!hasAnyNumber) index + 1 else null
             }
@@ -261,7 +263,7 @@ class DimaToonProvider : MainAPI() {
             episode.title?.rendered?.cleanName() ?: "Episode",
             url,
             TvType.Movie,
-            episode.id.toString()
+            "$apiUrl/cartoon-episode/${episode.id}"
         ) {
             posterUrl = episode.embedded?.featuredMedia?.firstOrNull()?.sourceUrl
         }
@@ -273,7 +275,11 @@ class DimaToonProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val episode = tryParseJson<EpisodePost>(app.get("$apiUrl/cartoon-episode/$data").text)
+        // Data is ".../cartoon-episode/<id>" (older builds may pass a bare id
+        // or a mainUrl-prefixed id, both handled by taking the last segment)
+        val id = data.substringAfterLast('/').trim()
+        if (id.isBlank() || id.any { !it.isDigit() }) return false
+        val episode = tryParseJson<EpisodePost>(app.get("$apiUrl/cartoon-episode/$id").text)
             ?: return false
         val content = episode.content?.rendered ?: return false
 
@@ -293,7 +299,11 @@ class DimaToonProvider : MainAPI() {
 
         // Fallback: try any embedded players through registered extractors
         for (iframe in IFRAME_REGEX.findAll(content)) {
-            loadExtractor(iframe.groupValues[1], mainUrl, subtitleCallback, callback)
+            try {
+                loadExtractor(iframe.groupValues[1], mainUrl, subtitleCallback, callback)
+            } catch (e: Exception) {
+                logError(e)
+            }
         }
 
         return sources.isNotEmpty()

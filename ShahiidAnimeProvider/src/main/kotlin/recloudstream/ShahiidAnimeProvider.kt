@@ -20,8 +20,6 @@ import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
-import com.lagradost.cloudstream3.utils.AppUtils.toJson
-import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
 import org.jsoup.Jsoup
@@ -53,18 +51,13 @@ class ShahiidAnimeProvider : MainAPI() {
         private val TITLE_SUFFIX_REGEX = Regex("""\s*[–-]\s*Shahiid Anime\s*$""")
     }
 
-    // ---- JSON models passed from load() to loadLinks() ----
+    // ---- Episode server model (parsed per page, never serialized as data) ----
 
-    data class Source(
+    private data class Source(
         val label: String? = null,
         val serverId: String? = null,
         val postId: String? = null,
         val iframe: String? = null,
-    )
-
-    data class LoadData(
-        val episodeUrl: String? = null,
-        val sources: List<Source> = emptyList(),
     )
 
     private enum class PageKind { MOVIE, SEASON, SERIES }
@@ -72,6 +65,17 @@ class ShahiidAnimeProvider : MainAPI() {
     // ---- Helpers ----
 
     private fun String.cleanName(): String = replace("\u200B", "").trim()
+
+    /**
+     * Jsoup's absUrl needs a non-empty baseUri, which NiceHttp fragments don't
+     * carry; resolve manually against the known absolute attribute values.
+     */
+    private fun String.toAbsoluteUrl(): String = when {
+        startsWith("http") -> this
+        startsWith("//") -> "https:$this"
+        startsWith("/") -> mainUrl + this
+        else -> this
+    }
 
     private fun Document.ogTitle(): String? =
         selectFirst("meta[property=og:title]")?.attr("content")
@@ -102,11 +106,12 @@ class ShahiidAnimeProvider : MainAPI() {
             val wrap = card.selectFirst(".wrap-poster") ?: return@mapNotNull null
             val link = wrap.selectFirst("h2 a[href]") ?: wrap.selectFirst("a[href]")
                 ?: return@mapNotNull null
-            val url = link.absUrl("href").ifBlank { return@mapNotNull null }
+            val url = link.attr("href").toAbsoluteUrl()
+                .takeIf { it.startsWith("http") } ?: return@mapNotNull null
             val title = link.text().ifBlank { wrap.selectFirst("img")?.attr("alt") ?: "" }
                 .cleanName()
                 .ifBlank { return@mapNotNull null }
-            val poster = wrap.selectFirst("img")?.absUrl("src")
+            val poster = wrap.selectFirst("img")?.attr("src")?.toAbsoluteUrl()
             when {
                 url.contains("/anime/") -> newMovieSearchResponse(title, url, TvType.Movie) {
                     this.posterUrl = poster
@@ -128,7 +133,8 @@ class ShahiidAnimeProvider : MainAPI() {
     private fun parseEpisodeNavs(doc: Document): List<Pair<String, String>> =
         doc.select("nav.navbar-dark").mapNotNull { nav ->
             val link = nav.selectFirst("a[href*=/episodes]") ?: return@mapNotNull null
-            val href = link.absUrl("href").ifBlank { return@mapNotNull null }
+            val href = link.attr("href").toAbsoluteUrl()
+                .takeIf { it.startsWith("http") } ?: return@mapNotNull null
             val title = link.text().cleanName().ifBlank { return@mapNotNull null }
             href to title
         }.distinctBy { it.first }
@@ -155,7 +161,7 @@ class ShahiidAnimeProvider : MainAPI() {
                 ?: return@mapNotNull null
             Source(
                 label = el.text().cleanName(),
-                iframe = iframe.attr("src").ifBlank { null },
+                iframe = iframe.attr("src").toAbsoluteUrl().takeIf { it.startsWith("http") },
             )
         }
     }
@@ -170,8 +176,6 @@ class ShahiidAnimeProvider : MainAPI() {
         "$mainUrl/anime/" to "أفلام الآنمي",
         "$mainUrl/series/" to "أنميات مترجمة",
         "$mainUrl/seriesDubbed/" to "أنميات مدبلجة",
-        "$mainUrl/seasons/" to "مواسم مترجمة",
-        "$mainUrl/seasonsDubbed/" to "مواسم مدبلجة",
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -221,12 +225,9 @@ class ShahiidAnimeProvider : MainAPI() {
     /** A directly playable page: an episode or an anime movie. */
     private suspend fun loadSingle(url: String): LoadResponse {
         val doc = app.get(url, referer = mainUrl).document
-        return newMovieLoadResponse(
-            doc.pageTitle(),
-            url,
-            TvType.Movie,
-            LoadData(episodeUrl = url, sources = parseServerButtons(doc)).toJson()
-        ) {
+        // Data is the page url itself; loadLinks re-fetches it to resolve the
+        // player servers. It is absolute so cs3's fixUrl leaves it untouched.
+        return newMovieLoadResponse(doc.pageTitle(), url, TvType.Movie, url) {
             posterUrl = doc.ogImage()
             plot = doc.ogDescription()
         }
@@ -236,7 +237,7 @@ class ShahiidAnimeProvider : MainAPI() {
     private suspend fun loadSeason(url: String): LoadResponse {
         val doc = app.get(url, referer = mainUrl).document
         val episodes = parseEpisodeNavs(doc).mapIndexed { index, (episodeUrl, episodeTitle) ->
-            newEpisode(LoadData(episodeUrl = episodeUrl).toJson()) {
+            newEpisode(episodeUrl) {
                 name = episodeTitle
                 episode = EPISODE_NUMBER_REGEX.find(episodeTitle)
                     ?.groupValues?.get(1)?.toIntOrNull() ?: (index + 1)
@@ -261,7 +262,7 @@ class ShahiidAnimeProvider : MainAPI() {
         val plot = doc.ogDescription()
 
         val seasonUrls = doc.select("a[href*=/seasons]")
-            .map { it.absUrl("href") }
+            .map { it.attr("href").toAbsoluteUrl() }
             .filter { it.startsWith("http") }
             .filterNot { it == "$mainUrl/seasons/" || it == "$mainUrl/seasonsDubbed/" }
             .distinct()
@@ -274,7 +275,7 @@ class ShahiidAnimeProvider : MainAPI() {
                 Triple(seasonIndex + 1, episodeUrl, episodeTitle)
             }
         }.flatten().distinctBy { it.second }.map { (season, episodeUrl, episodeTitle) ->
-            newEpisode(LoadData(episodeUrl = episodeUrl).toJson()) {
+            newEpisode(episodeUrl) {
                 name = episodeTitle
                 this.season = season
                 episode = EPISODE_NUMBER_REGEX.find(episodeTitle)
@@ -301,7 +302,8 @@ class ShahiidAnimeProvider : MainAPI() {
             ),
             referer = mainUrl
         ).document
-        return doc.selectFirst("iframe[src]")?.attr("abs:url")?.ifBlank { null }
+        return doc.selectFirst("iframe[src]")?.attr("src")?.toAbsoluteUrl()
+            ?.takeIf { it.startsWith("http") }
     }
 
     override suspend fun loadLinks(
@@ -310,21 +312,21 @@ class ShahiidAnimeProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val loadData = tryParseJson<LoadData>(data) ?: return false
-
-        // Directly-opened pages carry their servers already; season/series
-        // episodes only carry the episode URL, which we fetch now
-        val sources = loadData.sources.ifEmpty {
-            loadData.episodeUrl?.let {
-                parseServerButtons(app.get(it, referer = mainUrl).document)
-            }.orEmpty()
-        }
+        // Episode data is the absolute episode/movie page url
+        if (!data.startsWith("http")) return false
+        val sources = parseServerButtons(app.get(data, referer = mainUrl).document)
+        if (sources.isEmpty()) return false
 
         sources.amap { source ->
-            val iframe = source.iframe ?: getServerIframe(source.postId, source.serverId)
-                ?: return@amap
-            loadExtractor(iframe, mainUrl, subtitleCallback, callback)
+            try {
+                val iframe = source.iframe ?: getServerIframe(source.postId, source.serverId)
+                    ?: return@amap
+                loadExtractor(iframe, mainUrl, subtitleCallback, callback)
+            } catch (e: Exception) {
+                // One dead server/mirror must not kill the others
+                logError(e)
+            }
         }
-        return sources.isNotEmpty()
+        return true
     }
 }
