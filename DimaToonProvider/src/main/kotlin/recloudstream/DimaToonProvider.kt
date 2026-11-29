@@ -20,6 +20,7 @@ import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.newTvSeriesLoadResponse
 import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
@@ -129,26 +130,30 @@ class DimaToonProvider : MainAPI() {
             val rows = mutableListOf<HomePageList>()
             var hasNext = false
 
-            val series = app.get(
-                "$apiUrl/cartoon",
-                params = mapOf(
-                    "per_page" to SERIES_PER_PAGE.toString(),
-                    "page" to page.toString(),
-                )
-            ).parsedSafe<List<CartoonTerm>>().orEmpty()
+            val series = tryParseJson<List<CartoonTerm>>(
+                app.get(
+                    "$apiUrl/cartoon",
+                    params = mapOf(
+                        "per_page" to SERIES_PER_PAGE.toString(),
+                        "page" to page.toString(),
+                    )
+                ).text
+            ).orEmpty()
             if (series.isNotEmpty()) {
                 hasNext = series.size >= SERIES_PER_PAGE
                 rows += HomePageList("جميع المسلسلات الكرتونية", series.mapNotNull { it.toSeriesSearchResponse() })
             }
 
             if (page == 1) {
-                val episodes = app.get(
-                    "$apiUrl/cartoon-episode",
-                    params = mapOf(
-                        "per_page" to "30",
-                        "_embed" to "true",
-                    )
-                ).parsedSafe<List<EpisodePost>>().orEmpty()
+                val episodes = tryParseJson<List<EpisodePost>>(
+                    app.get(
+                        "$apiUrl/cartoon-episode",
+                        params = mapOf(
+                            "per_page" to "30",
+                            "_embed" to "true",
+                        )
+                    ).text
+                ).orEmpty()
                 if (episodes.isNotEmpty()) {
                     rows += HomePageList(
                         "أحدث الحلقات",
@@ -166,13 +171,15 @@ class DimaToonProvider : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse>? {
-        return app.get(
-            "$apiUrl/cartoon",
-            params = mapOf(
-                "search" to query,
-                "per_page" to "30",
-            )
-        ).parsedSafe<List<CartoonTerm>>()?.mapNotNull { it.toSeriesSearchResponse() }
+        return tryParseJson<List<CartoonTerm>>(
+            app.get(
+                "$apiUrl/cartoon",
+                params = mapOf(
+                    "search" to query,
+                    "per_page" to "30",
+                )
+            ).text
+        )?.mapNotNull { it.toSeriesSearchResponse() }
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -185,10 +192,12 @@ class DimaToonProvider : MainAPI() {
 
     private suspend fun loadSeries(url: String): LoadResponse {
         val slug = extractPageSlug(url, "/cartoon/")
-        val term = app.get(
-            "$apiUrl/cartoon",
-            params = mapOf("slug" to slug)
-        ).parsedSafe<List<CartoonTerm>>()?.firstOrNull()
+        val term = tryParseJson<List<CartoonTerm>>(
+            app.get(
+                "$apiUrl/cartoon",
+                params = mapOf("slug" to slug)
+            ).text
+        )?.firstOrNull()
             ?: throw ErrorLoadingException("Series not found: $slug")
 
         // Fetch all episodes of this series, paginating if needed
@@ -196,16 +205,18 @@ class DimaToonProvider : MainAPI() {
         val episodes = mutableListOf<EpisodePost>()
         var page = 1
         while (page <= MAX_EPISODE_PAGES) {
-            val batch = app.get(
-                "$apiUrl/cartoon-episode",
-                params = mapOf(
-                    "cartoon" to termId.toString(),
-                    "per_page" to EPISODES_PER_PAGE.toString(),
-                    "page" to page.toString(),
-                    "order" to "asc",
-                    "orderby" to "date",
-                )
-            ).parsedSafe<List<EpisodePost>>().orEmpty()
+            val batch = tryParseJson<List<EpisodePost>>(
+                app.get(
+                    "$apiUrl/cartoon-episode",
+                    params = mapOf(
+                        "cartoon" to termId.toString(),
+                        "per_page" to EPISODES_PER_PAGE.toString(),
+                        "page" to page.toString(),
+                        "order" to "asc",
+                        "orderby" to "date",
+                    )
+                ).text
+            ).orEmpty()
             episodes += batch
             if (batch.size < EPISODES_PER_PAGE) break
             page++
@@ -238,10 +249,12 @@ class DimaToonProvider : MainAPI() {
 
     private suspend fun loadEpisode(url: String): LoadResponse {
         val slug = extractPageSlug(url, "/cartoon-episode/")
-        val episode = app.get(
-            "$apiUrl/cartoon-episode",
-            params = mapOf("slug" to slug)
-        ).parsedSafe<List<EpisodePost>>()?.firstOrNull()
+        val episode = tryParseJson<List<EpisodePost>>(
+            app.get(
+                "$apiUrl/cartoon-episode",
+                params = mapOf("slug" to slug)
+            ).text
+        )?.firstOrNull()
             ?: throw ErrorLoadingException("Episode not found: $slug")
 
         return newMovieLoadResponse(
@@ -260,7 +273,7 @@ class DimaToonProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val episode = app.get("$apiUrl/cartoon-episode/$data").parsedSafe<EpisodePost>()
+        val episode = tryParseJson<EpisodePost>(app.get("$apiUrl/cartoon-episode/$data").text)
             ?: return false
         val content = episode.content?.rendered ?: return false
 
