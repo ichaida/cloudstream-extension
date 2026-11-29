@@ -1,0 +1,47 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dima-toon.com&sz=%size%",
+        "jarFileSize": 111968,
+        "fileHash": "sha256-c87ba8bc8d0b734320777a5c4cd3333d526fe646c0efc65e0f7220541b4b7706",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ichaida/cloudstream-extension",
+        "fileSize": 25683,
+        "status": 1,
+        "authors": [
+            "ismailchaida"
+        ],
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "version": 3,
+        "internalName": "DimaToonProvider",
+        "jarUrl": "https://raw.githubusercontent.com/ichaida/cloudstream-extension/builds/DimaToonProvider.jar",
+        "description": "Watch Arabic dubbed cartoons from dima-toon.com",
+        "url": "https://raw.githubusercontent.com/ichaida/cloudstream-extension/builds/DimaToonProvider.cs3",
+        "name": "DimaToonProvider",
+        "jarHash": "sha256-a9d4443217b1a2b171e23d41a072145493043ec86a55bbcfcbd0fe39830eb47f"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=shahiid-anime.net&sz=%size%",
+        "jarFileSize": 143141,
+        "fileHash": "sha256-488638fcc34053852acfbc0375c76fe0b23d31ccd8745f16d7fa2a285b64f2f7",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ichaida/cloudstream-extension",
+        "fileSize": 31468,
+        "status": 1,
+        "authors": [
+            "ismailchaida"
+        ],
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "version": 2,
+        "internalName": "ShahiidAnimeProvider",
+        "jarUrl": "https://raw.githubusercontent.com/ichaida/cloudstream-extension/builds/ShahiidAnimeProvider.jar",
+        "description": "Watch Arabic subbed and dubbed anime from shahiid-anime.net",
+        "url": "https://raw.githubusercontent.com/ichaida/cloudstream-extension/builds/ShahiidAnimeProvider.cs3",
+        "name": "ShahiidAnimeProvider",
+        "jarHash": "sha256-07a251f44030eaf831da04188b80cf355bba664494332962943f082f07ea5c05"
+    }
+]
