@@ -1,17 +1,12 @@
-# Dima Toon — CloudStream Extension
+# CloudStream Extensions — Dima Toon & Shahiid Anime
 
-An unofficial [CloudStream](https://github.com/recloudstream/cloudstream) extension for
-[dima-toon.com](https://www.dima-toon.com), an Arabic cartoon streaming site.
+Unofficial [CloudStream](https://github.com/recloudstream/cloudstream) extensions
+for Arabic streaming sites:
 
-The provider uses the site's open WordPress REST API (no HTML scraping) and plays
-the direct MP4 files the site embeds via its Plyr player.
-
-## Features
-
-- Home page with "أحدث الحلقات" (latest episodes) and all series, paginated
-- Search across all series/seasons
-- Series pages with ordered episode lists
-- Direct MP4 playback (no third-party extractors needed)
+| Provider | Site | Content |
+|---|---|---|
+| `DimaToonProvider` | [dima-toon.com](https://www.dima-toon.com) | Arabic cartoons (fully open WordPress REST API, direct MP4 playback) |
+| `ShahiidAnimeProvider` | [shahiid-anime.net](https://shahiid-anime.net) | Arabic subbed & dubbed anime (HTML scraping + Share4Max/Megamax extractor) |
 
 ## Installing (users)
 
@@ -38,14 +33,25 @@ To test locally, open the built `.cs3` file in CloudStream (Settings → Extensi
 or push to GitHub — the [CI workflow](.github/workflows/build.yml) publishes `.cs3`/`.jar`
 artifacts and `plugins.json` to the `builds` branch on every push to `master`/`main`.
 
-## Site data model (how the provider works)
+## Site data model (how the providers work)
 
+**DimaToonProvider**
 - Series (each season/part) = terms of the `cartoon` taxonomy
   → `GET /wp-json/wp/v2/cartoon?per_page=24&page=N`, `?search=`, `?slug=`
 - Episodes = `cartoon-episode` posts, filtered by `?cartoon=<term id>`
   → `GET /wp-json/wp/v2/cartoon-episode?cartoon=<id>&per_page=100`
 - Episode numbers are parsed from titles (`… الحلقة N`); posters come from the term
   description HTML / embedded featured media (`?_embed`)
+
+**ShahiidAnimeProvider**
+- Movies: `/anime/`, seasons: `/seasons|seasonsDubbed/`, series (season
+  collections, merged into one episode list): `/series|serieses|seriesDubbed/`,
+  episodes: `/episodes|episodesDubbed|episodeses/`; search via `/?s=`
+- Cards are `.one-poster` blocks; listing pagination via `<link rel="next">`
+- Player iframes resolve through `wp-admin/admin-ajax.php?action=codecanal_ajax_request`
+  (`post` + `server_id`); Share4Max/Megamax players are Inertia apps whose stream
+  mirrors are fetched with a partial reload (`X-Inertia` headers) and delegated to
+  CloudStream's built-in extractors
 
 ## Disclaimer
 
