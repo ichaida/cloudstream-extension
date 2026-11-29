@@ -1,7 +1,11 @@
 name: Build
 
+# Needed so the workflow can force-push artifacts to the builds branch
+permissions:
+  contents: write
+
 # https://docs.github.com/en/actions/learn-github-actions/workflow-syntax-for-github-actions#concurrency
-concurrency: 
+concurrency:
   group: "build"
   cancel-in-progress: true
 
