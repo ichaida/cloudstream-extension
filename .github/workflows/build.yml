@@ -51,8 +51,21 @@ jobs:
         run: |
           cd $GITHUB_WORKSPACE/src
           chmod +x gradlew
-          ./gradlew make makePluginsJson
-          ./gradlew ensureJarCompatibility
+          # -SNAPSHOT dependencies come from JitPack, which builds new upstream
+          # snapshots lazily on first request. Retry while that build completes.
+          attempt=1
+          while [ $attempt -le 4 ]; do
+            if ./gradlew make makePluginsJson && ./gradlew ensureJarCompatibility; then
+              break
+            fi
+            if [ $attempt -eq 4 ]; then
+              echo "Gradle failed after $attempt attempts"
+              exit 1
+            fi
+            echo "Attempt $attempt failed (JitPack may still be building -SNAPSHOT deps), retrying in 90s"
+            sleep 90
+            attempt=$((attempt + 1))
+          done
           cp **/build/*.cs3 $GITHUB_WORKSPACE/builds
           cp **/build/*.jar $GITHUB_WORKSPACE/builds
           cp build/plugins.json $GITHUB_WORKSPACE/builds
