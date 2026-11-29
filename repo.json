@@ -1,0 +1,8 @@
+{
+    "name": "Dima Toon extension repository",
+    "description": "CloudStream extension repository for dima-toon.com",
+    "manifestVersion": 1,
+    "pluginLists": [
+      "https://raw.githubusercontent.com/ismailchaida/cloudstream-extension/builds/plugins.json"
+    ]
+}
