@@ -40,8 +40,8 @@ jobs:
         with:
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v2
+      # GitHub runners ship a preinstalled Android SDK (ANDROID_HOME is set
+      # and licenses are accepted), so no SDK setup step is needed.
 
       - name: Build Plugins
         run: |
