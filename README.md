@@ -18,7 +18,7 @@ the direct MP4 files the site embeds via its Plyr player.
 In CloudStream: **Settings → Extensions → Add repository**, then paste:
 
 ```
-https://raw.githubusercontent.com/ismailchaida/cloudstream-extension/builds/repo.json
+https://raw.githubusercontent.com/ichaida/cloudstream-extension/builds/repo.json
 ```
 
 (or the repository short code shown in the app). Then install **Dima Toon** from the list.
